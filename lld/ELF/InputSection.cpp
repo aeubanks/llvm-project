@@ -60,8 +60,8 @@ InputSectionBase::InputSectionBase(InputFile *file, StringRef name,
                                    Kind sectionKind)
     : file(file), name(name), flags(flags), type(type), link(link), info(info),
       entsize(entsize), sectionKind(sectionKind), bss(0), keepUnique(0),
-      nopFiller(0), implicitAddends(0), content_(data.data()),
-      size(data.size()) {
+      nopFiller(0), implicitAddends(0), hasGotPartitionReloc(0),
+      content_(data.data()), size(data.size()) {
   // In order to reduce memory allocation, we assume that mergeable and
   // .eh_frame sections are smaller than 4 GiB.
   if ((sectionKind == Merge || sectionKind == EHFrame) &&
@@ -884,6 +884,11 @@ uint64_t InputSectionBase::getRelocTargetVA(Ctx &ctx, const Relocation &r,
     return r.sym->getGotVA(ctx) + a - getAArch64Page(ctx.in.got->getVA());
   case R_GOT_PC:
     return r.sym->getGotVA(ctx) + a - p;
+  case R_GOT_PARTITION_PC:
+  case R_TLSDESC_PARTITION_PC:
+  case R_TLSGD_PARTITION_PC:
+  case R_TLSLD_PARTITION_PC:
+    return getOutputSection()->gotPartition->getEntryVA(r) + a - p;
   case R_GOTPLT_GOTREL:
     return r.sym->getGotPltVA(ctx) + a - ctx.in.got->getVA();
   case R_GOTPLT_PC:

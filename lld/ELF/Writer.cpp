@@ -573,6 +573,9 @@ static bool isRelroSection(Ctx &ctx, const OutputSection *sec) {
   if (!(flags & SHF_ALLOC) || !(flags & SHF_WRITE))
     return false;
 
+  if (sec->gotPartitionParent)
+    return true;
+
   // Once initialized, TLS data segments are used as data templates
   // for a thread-local storage. For each new thread, runtime
   // allocates memory for a TLS and copy templates there. No thread
@@ -662,6 +665,9 @@ enum RankFlags {
 };
 
 unsigned elf::getSectionRank(Ctx &ctx, OutputSection &osec) {
+  if (osec.gotPartitionParent)
+    return getSectionRank(ctx, *osec.gotPartitionParent);
+
   unsigned rank = 0;
 
   // We want to put section specified by -T option first, so we

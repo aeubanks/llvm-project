@@ -483,6 +483,7 @@ struct Config {
   uint64_t commonPageSize;
   uint64_t maxPageSize;
   uint64_t mipsGotSize;
+  uint64_t gotPartitionThreshold;
   uint64_t zStackSize;
   unsigned ltoPartitions;
   unsigned ltoo;

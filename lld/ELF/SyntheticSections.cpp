@@ -610,6 +610,20 @@ void GotSection::writeTo(uint8_t *buf) {
   }
 }
 
+GotPartitionSection::GotPartitionSection(Ctx &ctx, StringRef name)
+    : SyntheticSection(ctx, name, SHT_PROGBITS,
+                       SHF_ALLOC | SHF_WRITE | SHF_X86_64_LARGE,
+                       ctx.target->gotEntrySize) {}
+
+uint64_t GotPartitionSection::getEntryVA(const Relocation &rel) const {
+  Symbol *sym = rel.expr == R_TLSLD_PARTITION_PC ? nullptr : rel.sym;
+  return getVA() + entries.find({sym, rel.expr})->second;
+}
+
+void GotPartitionSection::writeTo(uint8_t *buf) {
+  ctx.target->relocateAlloc(*this, buf);
+}
+
 static uint64_t getMipsPageCount(uint64_t size) {
   return (size + 0xfffe) / 0xffff + 1;
 }

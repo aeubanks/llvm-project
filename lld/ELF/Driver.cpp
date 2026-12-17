@@ -1524,6 +1524,11 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
                    OPT_no_lto_unique_basic_block_section_names, false);
   ctx.arg.mapFile = args.getLastArgValue(OPT_Map);
   ctx.arg.mipsGotSize = args::getInteger(args, OPT_mips_got_size, 0xfff0);
+  ctx.arg.gotPartitionThreshold = 0x80000000;
+  if (auto *arg = args.getLastArg(OPT_got_partition_threshold))
+    if (!to_integer(arg->getValue(), ctx.arg.gotPartitionThreshold))
+      ErrAlways(ctx) << "--got-partition-threshold: number expected, but got "
+                     << arg->getValue();
   ctx.arg.mergeArmExidx =
       args.hasFlag(OPT_merge_exidx_entries, OPT_no_merge_exidx_entries, true);
   // mmap output is slower on macOS (high system time) than write(2).
@@ -3630,6 +3635,10 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     findKeepUniqueSections<ELFT>(ctx, args);
     doIcf(ctx);
   }
+
+  // Split large x86-64 text sections and insert GOT partitions between the
+  // pieces.
+  ctx.script->partitionLargeExecSections();
 
   // Read the callgraph now that we know what was gced or icfed
   if (ctx.arg.callGraphProfileSort != CGProfileSortKind::None) {

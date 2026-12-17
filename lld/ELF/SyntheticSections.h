@@ -130,6 +130,19 @@ protected:
   SmallVector<AuthEntryInfo, 0> authEntries;
 };
 
+class GotPartitionSection final : public SyntheticSection {
+public:
+  GotPartitionSection(Ctx &ctx, StringRef name);
+  size_t getSize() const override { return size; }
+  void writeTo(uint8_t *buf) override;
+
+  bool redirectReloc(Relocation &rel);
+  uint64_t getEntryVA(const Relocation &rel) const;
+
+private:
+  llvm::DenseMap<std::pair<Symbol *, RelExpr>, uint64_t> entries;
+};
+
 // .note.GNU-stack section.
 class GnuStackSection : public SyntheticSection {
 public:

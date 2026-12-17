@@ -130,6 +130,10 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   uint8_t implicitAddends : 1;
 
+  // Whether this section has relocations that need GOT partition entries.
+  LLVM_PREFERRED_TYPE(bool)
+  uint8_t hasGotPartitionReloc : 1;
+
   mutable bool compressed = false;
 
   // The output section this section is assigned to, or the placeholder of a

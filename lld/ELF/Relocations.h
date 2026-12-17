@@ -49,6 +49,7 @@ enum RelExpr {
   R_GOT,
   R_GOT_OFF,
   R_GOT_PC,
+  R_GOT_PARTITION_PC,
   R_GOTONLY_PC,
   R_GOTPLTONLY_PC,
   R_GOTPLT,
@@ -70,14 +71,17 @@ enum RelExpr {
   R_TPREL_NEG,
   R_TLSDESC,
   R_TLSDESC_PC,
+  R_TLSDESC_PARTITION_PC,
   R_TLSDESC_GOTPLT,
   R_TLSGD_GOT,
   R_TLSGD_GOTPLT,
   R_TLSGD_PC,
+  R_TLSGD_PARTITION_PC,
   R_TLSLD_GOT,
   R_TLSLD_GOTPLT,
   R_TLSLD_GOT_OFF,
   R_TLSLD_PC,
+  R_TLSLD_PARTITION_PC,
 
   // The following is abstract relocation types used for only one target.
   //

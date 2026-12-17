@@ -52,6 +52,7 @@ public:
   InputSectionBase *sec;
   // `relocsVec` shard that discovered dynamic relocations are appended to.
   unsigned shard;
+  bool hasGotPartition = false;
 
   RelocScan(Ctx &ctx, InputSectionBase *sec, unsigned shard)
       : ctx(ctx), sec(sec), shard(shard) {}
@@ -97,6 +98,13 @@ public:
     }
   }
 
+  void setGotFlag(Symbol &sym, uint16_t flag) const {
+    if (hasGotPartition)
+      sec->hasGotPartitionReloc = true;
+    else
+      sym.setFlags(flag);
+  }
+
   // Handle TLS Initial-Exec relocation.
   template <bool enableIeToLe = true>
   void handleTlsIe(RelExpr ieExpr, RelType type, uint64_t offset,
@@ -105,7 +113,7 @@ public:
       // Optimize to Local Exec.
       sec->addReloc({R_TPREL, type, offset, addend, &sym});
     } else {
-      sym.setFlags(NEEDS_TLSIE);
+      setGotFlag(sym, NEEDS_TLSIE);
       // R_GOT (absolute GOT address) needs a RELATIVE dynamic relocation in
       // PIC when the relocation uses the full address (not just low page bits).
       if (ieExpr == R_GOT && ctx.arg.isPic &&
@@ -123,7 +131,10 @@ public:
   bool handleTlsLd(RelExpr sharedExpr, RelType type, uint64_t offset,
                    int64_t addend, Symbol &sym) {
     if (ctx.arg.shared) {
-      ctx.needsTlsLd.store(true, std::memory_order_relaxed);
+      if (hasGotPartition)
+        sec->hasGotPartitionReloc = true;
+      else
+        ctx.needsTlsLd.store(true, std::memory_order_relaxed);
       sec->addReloc({sharedExpr, type, offset, addend, &sym});
       return false;
     }
@@ -140,7 +151,7 @@ public:
     if (!ctx.arg.shared && ieExpr != R_NONE) {
       if (sym.isPreemptible) {
         // Optimize to Initial Exec.
-        sym.setFlags(NEEDS_TLSIE);
+        setGotFlag(sym, NEEDS_TLSIE);
         sec->addReloc({ieExpr, type, offset, addend, &sym});
       } else {
         // Optimize to Local Exec.
@@ -148,7 +159,7 @@ public:
       }
       return true;
     }
-    sym.setFlags(NEEDS_TLSGD);
+    setGotFlag(sym, NEEDS_TLSGD);
     sec->addReloc({sharedExpr, type, offset, addend, &sym});
     return false;
   }
@@ -157,11 +168,11 @@ public:
   void handleTlsDesc(RelExpr sharedExpr, RelExpr ieExpr, RelType type,
                      uint64_t offset, int64_t addend, Symbol &sym) {
     if (ctx.arg.shared) {
-      sym.setFlags(NEEDS_TLSDESC);
+      setGotFlag(sym, NEEDS_TLSDESC);
       sec->addReloc({sharedExpr, type, offset, addend, &sym});
     } else if (sym.isPreemptible) {
       // Optimize to Initial Exec.
-      sym.setFlags(NEEDS_TLSIE);
+      setGotFlag(sym, NEEDS_TLSIE);
       sec->addReloc({ieExpr, type, offset, addend, &sym});
     } else {
       // Optimize to Local Exec.

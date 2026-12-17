@@ -772,24 +772,111 @@ static void addPltEntry(Ctx &ctx, PltSection &plt, GotPltSection &gotPlt,
       {type, &gotPlt, sym.getGotPltOffset(ctx), isPreemptible, sym, 0, expr});
 }
 
-void elf::addGotEntry(Ctx &ctx, Symbol &sym) {
-  ctx.in.got->addEntry(sym);
-  uint64_t off = sym.getGotOffset(ctx);
-
+static void addGotEntryReloc(Ctx &ctx, InputSectionBase &got, uint64_t off,
+                             Symbol &sym) {
   // If preemptible, emit a GLOB_DAT relocation.
   if (sym.isPreemptible) {
     ctx.in.relaDyn->addReloc(
-        {ctx.target->gotRel, ctx.in.got.get(), off, true, sym, 0, R_ADDEND});
+        {ctx.target->gotRel, &got, off, true, sym, 0, R_ADDEND});
     return;
   }
 
   // Otherwise, the value is either a link-time constant or the load base
   // plus a constant.
   if (!ctx.arg.isPic || isAbsolute(sym))
-    ctx.in.got->addConstant({R_ABS, ctx.target->symbolicRel, off, 0, &sym});
+    got.addReloc({R_ABS, ctx.target->symbolicRel, off, 0, &sym});
   else
-    addRelativeReloc(ctx, *ctx.in.got, off, sym, 0, R_ABS,
-                     ctx.target->symbolicRel);
+    addRelativeReloc(ctx, got, off, sym, 0, R_ABS, ctx.target->symbolicRel);
+}
+
+static void addTpOffsetGotReloc(Ctx &ctx, InputSectionBase &got, uint64_t off,
+                                Symbol &sym) {
+  if (!sym.isPreemptible && !ctx.arg.shared) {
+    got.addReloc({R_TPREL, ctx.target->symbolicRel, off, 0, &sym});
+    return;
+  }
+  ctx.in.relaDyn->addAddendOnlyRelocIfNonPreemptible(
+      ctx.target->tlsGotRel, got, off, sym, ctx.target->symbolicRel);
+}
+
+static void addTlsGdRelocs(Ctx &ctx, InputSectionBase &got, uint64_t off,
+                           Symbol &sym) {
+  uint64_t offsetOff = off + ctx.arg.wordsize;
+  if (sym.isPreemptible) {
+    ctx.in.relaDyn->addSymbolReloc(ctx.target->tlsModuleIndexRel, got, off,
+                                   sym);
+    // If the symbol is preemptible we need the dynamic linker to write
+    // the offset too.
+    ctx.in.relaDyn->addSymbolReloc(ctx.target->tlsOffsetRel, got, offsetOff,
+                                   sym);
+  } else {
+    if (ctx.arg.shared)
+      ctx.in.relaDyn->addReloc({ctx.target->tlsModuleIndexRel, &got, off});
+    else
+      // Write one to the GOT slot.
+      got.addReloc({R_ADDEND, ctx.target->symbolicRel, off, 1, &sym});
+    got.addReloc({R_ABS, ctx.target->tlsOffsetRel, offsetOff, 0, &sym});
+  }
+}
+
+void elf::addGotEntry(Ctx &ctx, Symbol &sym) {
+  ctx.in.got->addEntry(sym);
+  addGotEntryReloc(ctx, *ctx.in.got, sym.getGotOffset(ctx), sym);
+}
+
+bool GotPartitionSection::redirectReloc(Relocation &rel) {
+  RelExpr partExpr;
+  switch (rel.expr) {
+  case R_GOT_PC:
+    partExpr = R_GOT_PARTITION_PC;
+    break;
+  case R_TLSGD_PC:
+    partExpr = R_TLSGD_PARTITION_PC;
+    break;
+  case R_TLSLD_PC:
+    partExpr = R_TLSLD_PARTITION_PC;
+    break;
+  case R_TLSDESC_PC:
+    partExpr = R_TLSDESC_PARTITION_PC;
+    break;
+  default:
+    return false;
+  }
+
+  Symbol *sym = rel.expr == R_TLSLD_PC ? nullptr : rel.sym;
+  bool inserted = entries.try_emplace({sym, partExpr}, size).second;
+  if (inserted) {
+    uint64_t off = size;
+    size += (rel.expr == R_GOT_PC ? 1 : 2) * ctx.target->gotEntrySize;
+    if (rel.expr == R_GOT_PC) {
+      if (sym->isTls()) {
+        // On x86-64, non-preemptible TLS in non-shared links is always relaxed
+        // to Local Exec.
+        assert(sym->isPreemptible || ctx.arg.shared);
+        ctx.hasTlsIe.store(true, std::memory_order_relaxed);
+        addTpOffsetGotReloc(ctx, *this, off, *sym);
+      } else if (!sym->isPreemptible && sym->isGnuIFunc()) {
+        getIRelativeSection(ctx).addRelativeReloc(
+            ctx.target->iRelativeRel, *this, off, *sym, 0,
+            ctx.target->symbolicRel, R_ABS);
+      } else {
+        addGotEntryReloc(ctx, *this, off, *sym);
+      }
+    } else if (rel.expr == R_TLSGD_PC) {
+      assert(sym->isPreemptible || ctx.arg.shared);
+      addTlsGdRelocs(ctx, *this, off, *sym);
+    } else if (rel.expr == R_TLSLD_PC) {
+      assert(ctx.arg.shared);
+      ctx.in.relaDyn->addReloc({ctx.target->tlsModuleIndexRel, this, off});
+    } else {
+      assert(rel.expr == R_TLSDESC_PC);
+      ctx.in.relaDyn->addAddendOnlyRelocIfNonPreemptible(
+          ctx.target->tlsDescRel, *this, off, *sym, ctx.target->tlsDescRel);
+    }
+  }
+
+  rel.expr = partExpr;
+  return inserted;
 }
 
 static void addGotAuthEntry(Ctx &ctx, Symbol &sym) {
@@ -813,13 +900,7 @@ static void addGotAuthEntry(Ctx &ctx, Symbol &sym) {
 
 static void addTpOffsetGotEntry(Ctx &ctx, Symbol &sym) {
   ctx.in.got->addEntry(sym);
-  uint64_t off = sym.getGotOffset(ctx);
-  if (!sym.isPreemptible && !ctx.arg.shared) {
-    ctx.in.got->addConstant({R_TPREL, ctx.target->symbolicRel, off, 0, &sym});
-    return;
-  }
-  ctx.in.relaDyn->addAddendOnlyRelocIfNonPreemptible(
-      ctx.target->tlsGotRel, *ctx.in.got, off, sym, ctx.target->symbolicRel);
+  addTpOffsetGotReloc(ctx, *ctx.in.got, sym.getGotOffset(ctx), sym);
 }
 
 // Return true if we can define a symbol in the executable that
@@ -964,7 +1045,10 @@ void RelocScan::process(RelExpr expr, RelType type, uint64_t offset,
     } else if (!sym.isTls() || ctx.arg.emachine != EM_LOONGARCH) {
       // Many LoongArch TLS relocs reuse the RE_LOONGARCH_GOT type, in which
       // case the NEEDS_GOT flag shouldn't get set.
-      sym.setFlags(NEEDS_GOT);
+      if (hasGotPartition && expr == R_GOT_PC)
+        sec->hasGotPartitionReloc = true;
+      else
+        sym.setFlags(NEEDS_GOT);
     }
   } else if (needsPlt(expr)) {
     sym.setFlags(NEEDS_PLT);
@@ -1366,23 +1450,7 @@ void elf::postScanRelocations(Ctx &ctx) {
     }
     if (flags & NEEDS_TLSGD) {
       got->addDynTlsEntry(sym);
-      uint64_t off = got->getGlobalDynOffset(sym);
-      uint64_t offsetOff = off + ctx.arg.wordsize;
-      if (sym.isPreemptible) {
-        ctx.in.relaDyn->addSymbolReloc(ctx.target->tlsModuleIndexRel, *got, off,
-                                       sym);
-        // If the symbol is preemptible we need the dynamic linker to write
-        // the offset too.
-        ctx.in.relaDyn->addSymbolReloc(ctx.target->tlsOffsetRel, *got,
-                                       offsetOff, sym);
-      } else {
-        if (ctx.arg.shared)
-          ctx.in.relaDyn->addReloc({ctx.target->tlsModuleIndexRel, got, off});
-        else
-          // Write one to the GOT slot.
-          got->addConstant({R_ADDEND, ctx.target->symbolicRel, off, 1, &sym});
-        got->addConstant({R_ABS, ctx.target->tlsOffsetRel, offsetOff, 0, &sym});
-      }
+      addTlsGdRelocs(ctx, *got, got->getGlobalDynOffset(sym), sym);
     }
     if (flags & NEEDS_GOT_DTPREL) {
       got->addEntry(sym);
@@ -1420,6 +1488,20 @@ void elf::postScanRelocations(Ctx &ctx) {
 
   if (needsTlsIe)
     ctx.hasTlsIe.store(true, std::memory_order_relaxed);
+
+  SmallVector<InputSection *, 0> storage;
+  for (SectionCommand *cmd : ctx.script->sectionCommands) {
+    auto *osd = dyn_cast<OutputDesc>(cmd);
+    if (!osd || !osd->osec.gotPartition)
+      continue;
+    GotPartitionSection *gp = osd->osec.gotPartition;
+    for (InputSection *sec : getInputSections(osd->osec, storage)) {
+      if (!sec->hasGotPartitionReloc)
+        continue;
+      for (Relocation &rel : sec->relocs())
+        gp->redirectReloc(rel);
+    }
+  }
 
   if (ctx.arg.branchToBranch)
     ctx.target->applyBranchToBranchOpt();

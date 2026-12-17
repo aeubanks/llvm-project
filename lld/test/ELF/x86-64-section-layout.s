@@ -131,36 +131,43 @@
 # CHECK3-NEXT:  0000000000203307     0 NOTYPE  GLOBAL DEFAULT [[#]] (.data)   _edata
 # CHECK3-NEXT:  0000000000207d0d     0 NOTYPE  GLOBAL DEFAULT [[#]] (.lbss)   _end
 
-# CHECK4:      .note      NOTE
-# CHECK4-NEXT: .ltext     PROGBITS
-# CHECK4-NEXT: .lrodata   PROGBITS
-# CHECK4-NEXT: .rodata    PROGBITS
-# CHECK4-NEXT: .text      PROGBITS
-# CHECK4-NEXT: .data      PROGBITS
-# CHECK4-NEXT: .bss       NOBITS
-# CHECK4-NEXT: .ldata     PROGBITS
-# CHECK4-NEXT: .lbss      NOBITS
-# CHECK4-NEXT: .ltext_w   PROGBITS
-# CHECK4-NEXT: .comment   PROGBITS
+# CHECK4:      .note          NOTE
+# CHECK4-NEXT: .ltext         PROGBITS
+# CHECK4-NEXT: .got.ltext.0   PROGBITS
+# CHECK4-NEXT: .lrodata       PROGBITS
+# CHECK4-NEXT: .rodata        PROGBITS
+# CHECK4-NEXT: .text          PROGBITS
+# CHECK4-NEXT: .data          PROGBITS
+# CHECK4-NEXT: .bss           NOBITS
+# CHECK4-NEXT: .ldata         PROGBITS
+# CHECK4-NEXT: .lbss          NOBITS
+# CHECK4-NEXT: .ltext_w       PROGBITS
+# CHECK4-NEXT: .got.ltext_w.0 PROGBITS
+# CHECK4-NEXT: .comment       PROGBITS
 
 ## .ltext.hot and .ltext.unlikely are kept separate with -z keep-text-section-prefix.
-# CHECK5:      .text.hot       PROGBITS
-# CHECK5-NEXT: .text.unlikely  PROGBITS
-# CHECK5:      .ltext.hot      PROGBITS
-# CHECK5-NEXT: .ltext.unlikely PROGBITS
-# CHECK5-NEXT: .ltext          PROGBITS
+# CHECK5:      .text.hot             PROGBITS
+# CHECK5-NEXT: .text.unlikely        PROGBITS
+# CHECK5:      .ltext.hot            PROGBITS
+# CHECK5-NEXT: .got.ltext.hot.0      PROGBITS
+# CHECK5-NEXT: .ltext.unlikely       PROGBITS
+# CHECK5-NEXT: .got.ltext.unlikely.0 PROGBITS
+# CHECK5-NEXT: .ltext                PROGBITS
+# CHECK5-NEXT: .got.ltext.0          PROGBITS
 
-# CHECK6:      .note      NOTE
-# CHECK6-NEXT: .rodata    PROGBITS
-# CHECK6-NEXT: .text      PROGBITS
-# CHECK6-NEXT: .data      PROGBITS
-# CHECK6-NEXT: .bss       NOBITS
-# CHECK6-NEXT: .ltext     PROGBITS
-# CHECK6-NEXT: .lrodata   PROGBITS
-# CHECK6-NEXT: .ldata     PROGBITS
-# CHECK6-NEXT: .lbss      NOBITS
-# CHECK6-NEXT: .ltext_w   PROGBITS
-# CHECK6-NEXT: .comment   PROGBITS
+# CHECK6:      .note          NOTE
+# CHECK6-NEXT: .rodata        PROGBITS
+# CHECK6-NEXT: .text          PROGBITS
+# CHECK6-NEXT: .data          PROGBITS
+# CHECK6-NEXT: .bss           NOBITS
+# CHECK6-NEXT: .ltext         PROGBITS
+# CHECK6-NEXT: .got.ltext.0   PROGBITS
+# CHECK6-NEXT: .lrodata       PROGBITS
+# CHECK6-NEXT: .ldata         PROGBITS
+# CHECK6-NEXT: .lbss          NOBITS
+# CHECK6-NEXT: .ltext_w       PROGBITS
+# CHECK6-NEXT: .got.ltext_w.0 PROGBITS
+# CHECK6-NEXT: .comment       PROGBITS
 
 ## .text and .ltext are in the same PT_LOAD.
 # CHECK7: (.text) _etext

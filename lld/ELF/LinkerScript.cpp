@@ -1175,6 +1175,181 @@ void LinkerScript::addOrphanSections() {
     sectionCommands.insert(sectionCommands.begin(), v.begin(), v.end());
 }
 
+// Create an output section to be placed after `parent`, in the same memory
+// regions. The section always starts a new PT_LOAD since its PF_X differs from
+// the preceding section's. Without a SECTIONS command, fixSectionAlignments()
+// assigns its address, honoring -z separate-*. Otherwise, start the section on
+// a page not shared with the preceding section here. Like other sections in a
+// SECTIONS command, -z separate-* is not honored.
+static OutputDesc *createSiblingSection(Ctx &ctx, StringRef name,
+                                        OutputSection *parent) {
+  OutputDesc *osd = ctx.script->createOutputSection(name, "<internal>");
+  OutputSection *osec = &osd->osec;
+  if (ctx.script->hasSectionsCommand) {
+    osec->addrExpr = [&ctx, osec] {
+      uint64_t dot = ctx.script->getDot();
+      uint64_t addr =
+          alignToPowerOf2(dot, ctx.arg.maxPageSize) + dot % ctx.arg.maxPageSize;
+      return alignToPowerOf2(addr, osec->addralign);
+    };
+  }
+  osec->sectionIndex = parent->sectionIndex;
+  osec->memoryRegionName = parent->memoryRegionName;
+  osec->lmaRegionName = parent->lmaRegionName;
+  return osd;
+}
+
+// Create a GOT partition section for `parentSec` and append it to `cmds`.
+static GotPartitionSection *
+addGotPartitionSection(Ctx &ctx, SmallVectorImpl<SectionCommand *> &cmds,
+                       OutputSection *parentSec, uint32_t index) {
+  StringRef ltextName = parentSec->name;
+  ltextName.consume_front(".");
+  StringRef name = ctx.saver.save(".got." + ltextName + "." + Twine(index));
+  OutputDesc *osd = createSiblingSection(ctx, name, parentSec);
+  osd->osec.gotPartitionParent = parentSec;
+
+  auto *gp = make<GotPartitionSection>(ctx, name);
+  osd->osec.recordSection(gp);
+  osd->osec.finalizeInputSections();
+
+  cmds.push_back(osd);
+  return gp;
+}
+
+// x86-64 large code model: .ltext may be more than 2GiB away from .got, so
+// each chunk of large text needs a GOT nearby that it can reach. Split output
+// sections holding large executable input sections into chunks of at most
+// maxChunkSize, and place a GotPartitionSection between adjacent chunks. A
+// section that is not split still gets a GOT partition of its own, since it may
+// be far away from the primary .got.
+//
+// This runs after both processSectionCommands() and addOrphanSections(), so
+// every output section and its members are known. A script-placed section has
+// sectionIndex != UINT32_MAX and its position in sectionCommands is final, so
+// copying sectionIndex and inserting the new sections right after it keeps them
+// in place. An orphan keeps sectionIndex == UINT32_MAX and is ordered later by
+// sortRank; a GOT partition is given the same rank as the text around it (see
+// getSectionRank), so the stable sort preserves the relative order they are
+// appended in here.
+void LinkerScript::partitionLargeExecSections() {
+  if (ctx.arg.emachine != EM_X86_64 || ctx.arg.relocatable)
+    return;
+  constexpr uint64_t largeExecFlags = SHF_EXECINSTR | SHF_X86_64_LARGE;
+  bool hasLargeExec = llvm::any_of(sectionCommands, [](SectionCommand *base) {
+    auto *osd = dyn_cast<OutputDesc>(base);
+    return osd && (osd->osec.flags & largeExecFlags) == largeExecFlags;
+  });
+  if (!hasLargeExec)
+    return;
+
+  const uint64_t maxChunkSize = ctx.arg.gotPartitionThreshold * 3 / 4;
+  SmallVector<SectionCommand *, 0> cmds, newRelOsds;
+  SmallVector<InputSection *, 0> storage, relStorage;
+  for (SectionCommand *base : sectionCommands) {
+    cmds.push_back(base);
+    auto *osd = dyn_cast<OutputDesc>(base);
+    if (!osd)
+      continue;
+    OutputSection &osec = osd->osec;
+    if ((osec.flags & largeExecFlags) != largeExecFlags)
+      continue;
+
+    // Collect the members. Skip an output section containing commands other
+    // than input section descriptions (e.g. symbol assignments or BYTE), since
+    // we cannot tell which chunk those belong to.
+    if (!llvm::all_of(osec.commands, IsaPred<InputSectionDescription>))
+      continue;
+    ArrayRef<InputSection *> v = getInputSections(osec, storage);
+    if (!llvm::any_of(v, [](InputSection *s) {
+          return (s->flags & largeExecFlags) == largeExecFlags;
+        }))
+      continue;
+
+    // Compute the chunk boundaries. A new chunk starts right before we would
+    // go over `maxChunkSize` amount of text in one chunk.
+    SmallVector<size_t, 0> starts;
+    uint64_t curSize = 0;
+    for (auto [i, s] : llvm::enumerate(v)) {
+      uint64_t next = alignToPowerOf2(curSize, s->addralign()) + s->getSize();
+      if (curSize > 0 && next > maxChunkSize) {
+        starts.push_back(i);
+        curSize = s->getSize();
+      } else {
+        curSize = next;
+      }
+    }
+
+    if (starts.empty()) {
+      // No split needed; leave the existing commands alone.
+      osec.gotPartition = addGotPartitionSection(ctx, cmds, &osec, 0);
+      continue;
+    }
+
+    auto resetIsd = [](OutputSection &sec) {
+      auto *isd = make<InputSectionDescription>("");
+      sec.commands = {isd};
+      sec.hasInputSections = false;
+      return isd;
+    };
+
+    // Redistribute the members over the chunks, creating a new output
+    // section for every chunk but the first.
+    osec.addralign = 1;
+    OutputSection *cur = &osec;
+    InputSectionDescription *isd = resetIsd(*cur);
+
+    // With --emit-relocs, split the relocation output section along with the
+    // chunks, so that each one's sh_info refers to the right chunk.
+    OutputSection *curRel = osec.relocationSection;
+    InputSectionDescription *relIsd = nullptr;
+    DenseMap<const InputSectionBase *, InputSection *> relOf;
+    if (curRel) {
+      for (InputSection *rel : getInputSections(*curRel, relStorage))
+        relOf[rel->getRelocatedSection()] = rel;
+      relIsd = resetIsd(*curRel);
+    }
+
+    size_t chunk = 0;
+    for (auto [i, s] : llvm::enumerate(v)) {
+      if (chunk != starts.size() && i == starts[chunk]) {
+        ++chunk;
+        OutputDesc *newOsd = createSiblingSection(
+            ctx, ctx.saver.save(osec.name + "." + Twine(chunk)), &osec);
+        OutputSection *newOsec = &newOsd->osec;
+        newOsec->alignExpr = osec.alignExpr;
+
+        GotPartitionSection *gp =
+            addGotPartitionSection(ctx, cmds, &osec, chunk - 1);
+        cur->gotPartition = gp;
+        newOsec->gotPartition = gp;
+        cmds.push_back(newOsd);
+
+        cur = newOsec;
+        isd = resetIsd(*cur);
+        curRel = nullptr;
+      }
+      isd->sections.push_back(s);
+      cur->commitSection(s);
+      if (InputSection *rel = relOf.lookup(s)) {
+        if (!curRel) {
+          OutputDesc *relOsd =
+              createOutputSection(getOutputSectionName(rel), "<internal>");
+          newRelOsds.push_back(relOsd);
+          curRel = &relOsd->osec;
+          relIsd = resetIsd(*curRel);
+        }
+        relIsd->sections.push_back(rel);
+        curRel->commitSection(rel);
+      }
+    }
+  }
+  // New relocation output sections are orphans (sectionIndex == UINT32_MAX),
+  // which sortOrphanSections() expects at the end.
+  cmds.append(newRelOsds);
+  sectionCommands = std::move(cmds);
+}
+
 void LinkerScript::diagnoseOrphanHandling() const {
   llvm::TimeTraceScope timeScope("Diagnose orphan sections");
   if (ctx.arg.orphanHandling == OrphanHandlingPolicy::Place ||
