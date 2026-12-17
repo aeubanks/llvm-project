@@ -171,6 +171,10 @@ defm debug_names: BB<"debug-names",
     "Generate a merged .debug_names section",
     "Do not generate a merged .debug_names section (default)">;
 
+def x86_64_demote_large_sections_report:
+  FF<"x86-64-demote-large-sections-report">,
+  HelpText<"Print demoted x86-64 large sections and why">;
+
 defm default_script: EEq<"default-script", "In the absence of --script, read this default linker script">;
 
 defm demangle: B<"demangle",
