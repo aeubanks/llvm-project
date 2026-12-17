@@ -185,7 +185,7 @@ void ModuleSymbolTable::CollectAsmSymbols(
     return;
   auto CM = M.getCodeModel();
   if (TT.getArch() == Triple::x86 || CM == CodeModel::Medium ||
-      CM == CodeModel::Large) {
+      CM == CodeModel::Large || CM == CodeModel::NewLarge) {
     AsmSymbol("_GLOBAL_OFFSET_TABLE_",
               BasicSymbolRef::Flags(BasicSymbolRef::SF_Undefined |
                                     BasicSymbolRef::SF_Global));

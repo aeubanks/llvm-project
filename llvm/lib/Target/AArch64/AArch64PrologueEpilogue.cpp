@@ -1191,7 +1191,8 @@ void AArch64PrologueEmitter::emitWindowsStackProbe(
           .setMIFlag(MachineInstr::FrameSetup);
     }
     break;
-  case CodeModel::Large: {
+  case CodeModel::Large:
+  case CodeModel::NewLarge: {
     MachineInstr *MaterializeAddress =
         BuildMI(MBB, MBBI, DL, TII->get(AArch64::MOVaddrEXT))
             .addReg(AArch64::X16, RegState::Define)

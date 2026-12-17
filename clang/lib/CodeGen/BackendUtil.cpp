@@ -284,13 +284,18 @@ static bool asanUseGlobalsGC(const Triple &T, const CodeGenOptions &CGOpts) {
 }
 
 static std::optional<llvm::CodeModel::Model>
-getCodeModel(const CodeGenOptions &CodeGenOpts) {
+getCodeModel(const CodeGenOptions &CodeGenOpts, const llvm::Triple &TT) {
+  // x86-64 ELF -mcmodel=large uses the new large code model.
+  // Keep in sync with CodeGenModule::Release().
+  bool UseNewLarge = TT.isX86_64() && TT.isOSBinFormatELF();
   unsigned CodeModel = llvm::StringSwitch<unsigned>(CodeGenOpts.CodeModel)
                            .Case("tiny", llvm::CodeModel::Tiny)
                            .Case("small", llvm::CodeModel::Small)
                            .Case("kernel", llvm::CodeModel::Kernel)
                            .Case("medium", llvm::CodeModel::Medium)
-                           .Case("large", llvm::CodeModel::Large)
+                           .Case("large", UseNewLarge
+                                              ? llvm::CodeModel::NewLarge
+                                              : llvm::CodeModel::Large)
                            .Cases({"default", ""}, ~1u)
                            .Default(~0u);
   assert(CodeModel != ~0u && "invalid code model!");
@@ -563,7 +568,8 @@ void EmitAssemblyHelper::CreateTargetMachine(bool MustCreateTM) {
     return;
   }
 
-  std::optional<llvm::CodeModel::Model> CM = getCodeModel(CodeGenOpts);
+  std::optional<llvm::CodeModel::Model> CM =
+      getCodeModel(CodeGenOpts, Triple);
   std::string FeaturesStr =
       llvm::join(TargetOpts.Features.begin(), TargetOpts.Features.end(), ",");
   llvm::Reloc::Model RM = CodeGenOpts.RelocationModel;
@@ -1359,7 +1365,7 @@ runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
     }
   }
   Conf.CPU = TOpts.CPU;
-  Conf.CodeModel = getCodeModel(CGOpts);
+  Conf.CodeModel = getCodeModel(CGOpts, M->getTargetTriple());
   Conf.MAttrs = TOpts.Features;
   Conf.RelocModel = CGOpts.RelocationModel;
   std::optional<CodeGenOptLevel> OptLevelOrNone =

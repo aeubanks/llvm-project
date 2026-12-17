@@ -10626,7 +10626,8 @@ computeConstraintToUse(ConstraintDecisionInfo &Info, const CallBase &Call,
     if (OpInfo.Type == InlineAsm::isInput && OpInfo.isIndirect &&
         isFunction(OpInfo.CallOperand) &&
         TLI.isInlineAsmTargetBranch(AsmStrs, OpNo) &&
-        TM.getCodeModel() != CodeModel::Large) {
+        TM.getCodeModel() != CodeModel::Large &&
+        TM.getCodeModel() != CodeModel::NewLarge) {
       OpInfo.isIndirect = false;
       OpInfo.ConstraintType = TargetLowering::C_Address;
     }

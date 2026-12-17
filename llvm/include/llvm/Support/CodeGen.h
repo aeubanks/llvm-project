@@ -29,7 +29,9 @@ namespace llvm {
   // Code model types.
   namespace CodeModel {
     // Sync changes with CodeGenCWrappers.h.
-    enum Model { Tiny, Small, Kernel, Medium, Large };
+    // NewLarge is the redefined x86-64 ELF large code model. Large keeps its
+    // original meaning (e.g. for JITs).
+    enum Model { Tiny, Small, Kernel, Medium, Large, NewLarge };
   }
 
   namespace PICLevel {

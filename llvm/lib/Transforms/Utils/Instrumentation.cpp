@@ -120,7 +120,8 @@ void llvm::setGlobalVariableLargeSection(const Triple &TargetTriple,
     return;
   // Limit to medium/large code models.
   std::optional<CodeModel::Model> CM = GV.getParent()->getCodeModel();
-  if (!CM || (*CM != CodeModel::Medium && *CM != CodeModel::Large))
+  if (!CM || (*CM != CodeModel::Medium && *CM != CodeModel::Large &&
+             *CM != CodeModel::NewLarge))
     return;
   GV.setCodeModel(CodeModel::Large);
 }

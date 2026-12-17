@@ -21,8 +21,8 @@ defm : ValueField<"basic-block-sections", "StringRef", "\"none\"",
 defm : BoolField<"call-graph-section", "false",
   "Emit a call graph section">;
 defm : OptionalEnumField<"code-model", "CodeModel::Model",
-  "tiny,small,kernel,medium,large",
-  ["CodeModel::Tiny", "CodeModel::Small", "CodeModel::Kernel", "CodeModel::Medium", "CodeModel::Large"],
+  "tiny,small,kernel,medium,large,newlarge",
+  ["CodeModel::Tiny", "CodeModel::Small", "CodeModel::Kernel", "CodeModel::Medium", "CodeModel::Large", "CodeModel::NewLarge"],
   "Choose code model">;
 defm : OptionalBoolField<"data-sections",
   "Emit data into separate sections">;

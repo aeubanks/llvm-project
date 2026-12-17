@@ -4181,6 +4181,9 @@ void AssemblyWriter::printGlobal(const GlobalVariable *GV) {
     case CodeModel::Large:
       Out << "large";
       break;
+    case CodeModel::NewLarge:
+      Out << "newlarge";
+      break;
     }
     Out << '"';
   }

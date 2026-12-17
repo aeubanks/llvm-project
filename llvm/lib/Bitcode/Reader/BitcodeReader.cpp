@@ -1313,6 +1313,8 @@ static std::optional<CodeModel::Model> getDecodedCodeModel(unsigned Val) {
     return CodeModel::Medium;
   case 5:
     return CodeModel::Large;
+  case 6:
+    return CodeModel::NewLarge;
   }
 
   return {};

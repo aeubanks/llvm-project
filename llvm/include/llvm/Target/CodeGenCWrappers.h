@@ -40,6 +40,8 @@ inline std::optional<CodeModel::Model> unwrap(LLVMCodeModel Model, bool &JIT) {
     return CodeModel::Medium;
   case LLVMCodeModelLarge:
     return CodeModel::Large;
+  case LLVMCodeModelNewLarge:
+    return CodeModel::NewLarge;
   }
   return CodeModel::Small;
 }
@@ -56,6 +58,8 @@ inline LLVMCodeModel wrap(CodeModel::Model Model) {
     return LLVMCodeModelMedium;
   case CodeModel::Large:
     return LLVMCodeModelLarge;
+  case CodeModel::NewLarge:
+    return LLVMCodeModelNewLarge;
   }
   llvm_unreachable("Bad CodeModel!");
 }

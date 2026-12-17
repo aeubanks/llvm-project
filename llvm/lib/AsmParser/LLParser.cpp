@@ -2682,6 +2682,8 @@ bool LLParser::parseOptionalCodeModel(CodeModel::Model &model) {
     model = CodeModel::Medium;
   else if (StrVal == "large")
     model = CodeModel::Large;
+  else if (StrVal == "newlarge")
+    model = CodeModel::NewLarge;
   else
     return tokError(ErrMsg);
   if (parseToken(lltok::StringConstant, ErrMsg))

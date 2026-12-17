@@ -1893,8 +1893,10 @@ void AsmPrinter::emitPCSections(const MachineFunction &MF) {
 
   const CodeModel::Model CM = MF.getTarget().getCodeModel();
   const unsigned RelativeRelocSize =
-      (CM == CodeModel::Medium || CM == CodeModel::Large) ? getPointerSize()
-                                                          : 4;
+      (CM == CodeModel::Medium || CM == CodeModel::Large ||
+       CM == CodeModel::NewLarge)
+          ? getPointerSize()
+          : 4;
 
   // Switch to PCSection, short-circuiting the common case where the current
   // section is still valid (assume most MD_pcsections contain just 1 section).

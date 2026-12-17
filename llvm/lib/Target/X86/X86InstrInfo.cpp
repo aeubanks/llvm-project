@@ -8608,7 +8608,8 @@ X86InstrInfo::foldMemoryOperandImpl(MachineFunction &MF, MachineInstr &MI,
     // Create a constant-pool entry and operands to load from it.
 
     // Large code model can't fold loads this way.
-    if (MF.getTarget().getCodeModel() == CodeModel::Large)
+    if (MF.getTarget().getCodeModel() == CodeModel::Large ||
+        MF.getTarget().getCodeModel() == CodeModel::NewLarge)
       return nullptr;
 
     // x86-32 PIC requires a PIC base register for constant pools.

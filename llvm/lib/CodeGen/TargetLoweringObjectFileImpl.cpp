@@ -1082,7 +1082,8 @@ bool TargetLoweringObjectFileELF::isLargeConstant(const DataLayout &DL,
                                                   const Constant *C) const {
   if (!TM)
     return false;
-  if (TM->getCodeModel() == CodeModel::Large)
+  if (TM->getCodeModel() == CodeModel::Large ||
+      TM->getCodeModel() == CodeModel::NewLarge)
     return TM->getTargetTriple().getArch() == Triple::x86_64;
   if (Kind.isMergeableCString() && C) {
     assert(C->getType()->isSized());

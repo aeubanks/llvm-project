@@ -675,7 +675,8 @@ public:
     /// Do not generate relative lookup tables for large code models
     /// in 64-bit achitectures where 32-bit offsets might not be enough.
     if (TM.getCodeModel() == CodeModel::Medium ||
-        TM.getCodeModel() == CodeModel::Large)
+        TM.getCodeModel() == CodeModel::Large ||
+        TM.getCodeModel() == CodeModel::NewLarge)
       return false;
 
     const Triple &TargetTriple = TM.getTargetTriple();

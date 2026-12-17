@@ -1955,18 +1955,23 @@ void CodeGenModule::Release() {
   }
 
   if (getCodeGenOpts().CodeModel.size() > 0) {
+    // x86-64 ELF -mcmodel=large uses the new large code model.
+    // Keep in sync with getCodeModel() in BackendUtil.cpp.
+    bool UseNewLarge = getTriple().isX86_64() && getTriple().isOSBinFormatELF();
     unsigned CM = llvm::StringSwitch<unsigned>(getCodeGenOpts().CodeModel)
                   .Case("tiny", llvm::CodeModel::Tiny)
                   .Case("small", llvm::CodeModel::Small)
                   .Case("kernel", llvm::CodeModel::Kernel)
                   .Case("medium", llvm::CodeModel::Medium)
-                  .Case("large", llvm::CodeModel::Large)
+                  .Case("large", UseNewLarge ? llvm::CodeModel::NewLarge
+                                             : llvm::CodeModel::Large)
                   .Default(~0u);
     if (CM != ~0u) {
       llvm::CodeModel::Model codeModel = static_cast<llvm::CodeModel::Model>(CM);
       getModule().setCodeModel(codeModel);
 
-      if ((CM == llvm::CodeModel::Medium || CM == llvm::CodeModel::Large) &&
+      if ((CM == llvm::CodeModel::Medium || CM == llvm::CodeModel::Large ||
+           CM == llvm::CodeModel::NewLarge) &&
           Context.getTargetInfo().getTriple().getArch() ==
               llvm::Triple::x86_64) {
         getModule().setLargeDataThreshold(getCodeGenOpts().LargeDataThreshold);

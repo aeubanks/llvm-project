@@ -123,7 +123,8 @@ private:
   uint32_t getVersion() const {
     uint32_t Version = kVersionBase;
     const auto CM = Mod.getCodeModel();
-    if (CM.has_value() && (*CM == CodeModel::Medium || *CM == CodeModel::Large))
+    if (CM.has_value() && (*CM == CodeModel::Medium ||
+                           *CM == CodeModel::Large || *CM == CodeModel::NewLarge))
       Version |= kVersionPtrSizeRel;
     return Version;
   }

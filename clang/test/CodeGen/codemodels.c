@@ -3,7 +3,8 @@
 // RUN: %clang_cc1 -emit-llvm -mcmodel=small %s -o - | FileCheck %s -check-prefix=CHECK-SMALL
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -mcmodel=kernel %s -o - | FileCheck %s -check-prefix=CHECK-KERNEL
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -mcmodel=medium %s -o - | FileCheck %s -check-prefix=CHECK-MEDIUM
-// RUN: %clang_cc1 -emit-llvm -mcmodel=large %s -o - | FileCheck %s -check-prefix=CHECK-LARGE
+// RUN: %clang_cc1 -triple aarch64 -emit-llvm -mcmodel=large %s -o - | FileCheck %s -check-prefix=CHECK-LARGE
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -mcmodel=large %s -o - | FileCheck %s -check-prefix=CHECK-NEWLARGE
 
 // TODO(cir): Re-align these RUN lines with the non-CIR ones above once CIR
 // supports all targets.
@@ -24,4 +25,6 @@
 // CHECK-MEDIUM: !{{[0-9]+}} = !{i32 1, !"Code Model", i32 3}
 // CHECK-LARGE: !llvm.module.flags = !{{{.*}}}
 // CHECK-LARGE: !{{[0-9]+}} = !{i32 1, !"Code Model", i32 4}
+// CHECK-NEWLARGE: !llvm.module.flags = !{{{.*}}}
+// CHECK-NEWLARGE: !{{[0-9]+}} = !{i32 1, !"Code Model", i32 5}
 // CHECK-NOMODEL-NOT: Code Model

@@ -122,6 +122,9 @@ void JITTargetMachineBuilderPrinter::print(raw_ostream &OS) const {
     case CodeModel::Large:
       OS << "Large";
       break;
+    case CodeModel::NewLarge:
+      OS << "NewLarge";
+      break;
     }
   } else
     OS << "unspecified (will use target default)";
