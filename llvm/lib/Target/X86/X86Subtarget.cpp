@@ -125,9 +125,7 @@ X86Subtarget::classifyLocalReference(const GlobalValue *GV) const {
 unsigned char X86Subtarget::classifyGlobalReference(const GlobalValue *GV,
                                                     const Module &M) const {
   // The static large model never uses stubs.
-  if ((TM.getCodeModel() == CodeModel::Large ||
-       TM.getCodeModel() == CodeModel::NewLarge) &&
-      !isPositionIndependent())
+  if (TM.getCodeModel() == CodeModel::Large && !isPositionIndependent())
     return X86II::MO_NO_FLAG;
 
   // Absolute symbols can be referenced directly.
@@ -141,6 +139,18 @@ unsigned char X86Subtarget::classifyGlobalReference(const GlobalValue *GV,
       else
         return X86II::MO_NO_FLAG;
     }
+  }
+
+  if (TM.getCodeModel() == CodeModel::NewLarge) {
+    // The new large code model for ELF references all globals through the GOT.
+    if (is64Bit() && isTargetELF()) {
+      if (AllowTaggedGlobals && GV && !isa<Function>(GV))
+        return X86II::MO_GOTPCREL_NORELAX;
+      return X86II::MO_GOTPCREL;
+    }
+    // Otherwise it behaves like the large code model.
+    if (!isPositionIndependent())
+      return X86II::MO_NO_FLAG;
   }
 
   if (TM.shouldAssumeDSOLocal(GV))

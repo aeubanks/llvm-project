@@ -485,8 +485,11 @@ void X86MCInstLower::Lower(const MachineInstr *MI, MCInst &OutMI) const {
     break;
   case X86::TAILJMPd64: {
     assert(OutMI.getNumOperands() == 1 && "Unexpected number of operands!");
+    // In the new large code model for ELF, the linker inserts thunks for
+    // out-of-range PLT32 jumps, so no absolute jump is needed.
     bool IsLarge = TM.getCodeModel() == CodeModel::Large ||
-                   TM.getCodeModel() == CodeModel::NewLarge;
+                   (TM.getCodeModel() == CodeModel::NewLarge &&
+                    !AsmPrinter.getSubtarget().isTargetELF());
     assert((!IsLarge || AsmPrinter.getSubtarget().hasJMPABS()) &&
            "Unexpected TAILJMPd64 in large code model without JMPABS");
     OutMI.setOpcode(convertTailJumpOpcode(OutMI.getOpcode(), IsLarge));
