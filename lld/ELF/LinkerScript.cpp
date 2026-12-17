@@ -1258,12 +1258,14 @@ void LinkerScript::partitionLargeExecSections() {
     // Collect the members. Skip an output section containing commands other
     // than input section descriptions (e.g. symbol assignments or BYTE), since
     // we cannot tell which chunk those belong to.
-    if (!llvm::all_of(osec.commands, IsaPred<InputSectionDescription>))
-      continue;
     ArrayRef<InputSection *> v = getInputSections(osec, storage);
-    if (!llvm::any_of(v, [](InputSection *s) {
-          return (s->flags & largeExecFlags) == largeExecFlags;
-        }))
+    bool hasLargeExecInput = llvm::any_of(v, [](InputSection *s) {
+      return (s->flags & largeExecFlags) == largeExecFlags;
+    });
+    if (hasLargeExecInput)
+      ctx.target->needsThunks = true;
+    if (!hasLargeExecInput ||
+        !llvm::all_of(osec.commands, IsaPred<InputSectionDescription>))
       continue;
 
     // Compute the chunk boundaries. A new chunk starts right before we would

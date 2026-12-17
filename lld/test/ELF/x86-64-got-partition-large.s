@@ -11,13 +11,13 @@
 # DISASM:      Disassembly of section .ltext:
 # DISASM-EMPTY:
 # DISASM-NEXT: <_start>:
-# DISASM-NEXT: {{.*}}movq{{.*}}(%rip), %rax{{.*}}# 0x5a20
+# DISASM-NEXT: {{.*}}movq{{.*}}(%rip), %rax{{.*}}# 0x5a30
 # DISASM:      <_start_2>:
-# DISASM-NEXT: {{.*}}movq{{.*}}(%rip), %rax{{.*}}# 0x9598
+# DISASM-NEXT: {{.*}}movq{{.*}}(%rip), %rax{{.*}}# 0x95a8
 # DISASM:      <_start_3>:
-# DISASM-NEXT: {{.*}}movq{{.*}}(%rip), %rax{{.*}}# 0xd100
+# DISASM-NEXT: {{.*}}movq{{.*}}(%rip), %rax{{.*}}# 0xd110
 # DISASM:      <_start_4>:
-# DISASM-NEXT: {{.*}}movq{{.*}}(%rip), %rax{{.*}}# 0xd100
+# DISASM-NEXT: {{.*}}movq{{.*}}(%rip), %rax{{.*}}# 0xd110
 
 # MAP:         .ltext
 # MAP-NOT:     <internal>:(.got.ltext.0)
@@ -35,10 +35,10 @@
 # MAP:         .ltext.3
 # MAP:         {{.*}}:(.ltext.04)
 
-# PHDR:      GNU_RELRO      {{.*}} 0x00000000000024c0 0x00000000000024c0 0x0000c0 0x000b40 R   0x1
-# PHDR-NEXT: GNU_RELRO      {{.*}} 0x0000000000005a20 0x0000000000005a20 0x000008 0x000008 R   0x1
-# PHDR-NEXT: GNU_RELRO      {{.*}} 0x0000000000009598 0x0000000000009598 0x000008 0x000008 R   0x1
-# PHDR-NEXT: GNU_RELRO      {{.*}} 0x000000000000d100 0x000000000000d100 0x000008 0x000008 R   0x1
+# PHDR:      GNU_RELRO      {{.*}} 0x00000000000024c0 0x00000000000024c0 0x0000d0 0x000b40 R   0x1
+# PHDR-NEXT: GNU_RELRO      {{.*}} 0x0000000000005a30 0x0000000000005a30 0x000008 0x000008 R   0x1
+# PHDR-NEXT: GNU_RELRO      {{.*}} 0x00000000000095a8 0x00000000000095a8 0x000008 0x000008 R   0x1
+# PHDR-NEXT: GNU_RELRO      {{.*}} 0x000000000000d110 0x000000000000d110 0x000008 0x000008 R   0x1
 
 ## 5273 + 7015 == 0x3000 (maxChunkSize), but aligning .ltext.02 to 16 pushes
 ## the combined size to 5280 + 7015 > 0x3000, triggering a split.

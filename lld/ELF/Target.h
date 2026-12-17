@@ -77,6 +77,10 @@ public:
   // a value of 0 means range extension thunks are not supported.
   virtual uint32_t getThunkSectionSpacing() const { return 0; }
 
+  // Return true if no relocation can need a thunk with the current layout, so
+  // that the scan for thunks can be skipped.
+  virtual bool canSkipThunks() const { return false; }
+
   // The function with a prologue starting at Loc was compiled with
   // -fsplit-stack and it calls a function compiled without. Adjust the prologue
   // to do the right thing. See https://gcc.gnu.org/wiki/SplitStacks.

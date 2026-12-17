@@ -50,6 +50,11 @@ public:
                                         uint8_t stOther) const override;
   bool deleteFallThruJmpInsn(InputSection &is,
                              InputSection *nextIS) const override;
+  bool inBranchRange(RelType type, uint64_t src, uint64_t dst) const override;
+  bool needsThunk(RelExpr expr, RelType type, const InputFile *file,
+                  uint64_t branchAddr, const Symbol &s,
+                  int64_t a) const override;
+  bool canSkipThunks() const override;
   bool relaxOnce(int pass) const override;
   void relaxCFIJumpTables() const override;
   void applyBranchToBranchOpt() const override;
@@ -98,6 +103,19 @@ X86_64::X86_64(Ctx &ctx) : TargetInfo(ctx) {
   // Align to the large page size (known as a superpage or huge page).
   // FreeBSD automatically promotes large, superpage-aligned allocations.
   defaultImageBase = 0x200000;
+}
+
+bool X86_64::inBranchRange(RelType type, uint64_t src, uint64_t dst) const {
+  assert(type == R_X86_64_PLT32);
+  return isInt<32>(dst - src);
+}
+
+bool X86_64::needsThunk(RelExpr expr, RelType type, const InputFile *file,
+                        uint64_t branchAddr, const Symbol &s, int64_t a) const {
+  if (type != R_X86_64_PLT32)
+    return false;
+  uint64_t dst = expr == R_PLT_PC ? s.getPltVA(ctx) + a : s.getVA(ctx, a);
+  return !inBranchRange(type, branchAddr, dst);
 }
 
 // Opcodes for the different X86_64 jmp instructions.
@@ -500,10 +518,9 @@ void X86_64::relaxCFIJumpTables() const {
   }
 }
 
-bool X86_64::relaxOnce(int pass) const {
-  const int64_t threshold =
-      std::min<uint64_t>(0x80000000ULL, ctx.arg.gotPartitionThreshold);
-
+// Returns true if the allocated sections are laid out such that 32-bit
+// PC-relative relocations (GOTPCRELX, PLT32) cannot overflow.
+static bool fitsInPCRel32Range(Ctx &ctx, int64_t threshold) {
   uint64_t minVA = UINT64_MAX, maxVA = 0;
   for (OutputSection *osec : ctx.outputSections) {
     if (!(osec->flags & SHF_ALLOC))
@@ -514,8 +531,21 @@ bool X86_64::relaxOnce(int pass) const {
   // If the max VA is under 2^31, GOTPCRELX relocations cannot overflow. In
   // -pie/-shared, the condition can be relaxed to test the max VA difference as
   // there is no R_RELAX_GOT_PC_NOPIC.
-  if (maxVA < (uint64_t)threshold ||
-      ((maxVA - minVA) < (uint64_t)threshold && ctx.arg.isPic))
+  return maxVA < (uint64_t)threshold ||
+         ((maxVA - minVA) < (uint64_t)threshold && ctx.arg.isPic);
+}
+
+// PLT32 branches are in range under the same condition as in relaxOnce, so
+// there is no need to scan all relocations for thunks.
+bool X86_64::canSkipThunks() const {
+  return fitsInPCRel32Range(
+      ctx, std::min<uint64_t>(0x80000000ULL, ctx.arg.gotPartitionThreshold));
+}
+
+bool X86_64::relaxOnce(int pass) const {
+  const int64_t threshold =
+      std::min<uint64_t>(0x80000000ULL, ctx.arg.gotPartitionThreshold);
+  if (fitsInPCRel32Range(ctx, threshold))
     return false;
 
   SmallVector<InputSection *, 0> storage;

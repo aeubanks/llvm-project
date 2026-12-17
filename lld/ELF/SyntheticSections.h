@@ -100,6 +100,10 @@ public:
 
   void addConstant(const Relocation &r) { addReloc(r); }
   void addEntry(const Symbol &sym);
+  // Add an entry holding sym+addend, creating one if it doesn't exist yet, and
+  // return its offset within this section. Used by range extension thunks,
+  // which may target a section symbol with a non-zero addend.
+  uint64_t addEntryWithAddend(Symbol &sym, int64_t addend);
   void addAuthEntry(const Symbol &sym);
   bool addTlsDescEntry(const Symbol &sym);
   void addTlsDescAuthEntry(const Symbol &sym);
@@ -128,6 +132,8 @@ protected:
     bool isUndefinedNonPreemptible;
   };
   SmallVector<AuthEntryInfo, 0> authEntries;
+  // Maps a (symbol, addend) pair to the offset of its GOT entry.
+  llvm::DenseMap<std::pair<Symbol *, int64_t>, uint64_t> addendEntries;
 };
 
 class GotPartitionSection final : public SyntheticSection {
@@ -137,10 +143,14 @@ public:
   void writeTo(uint8_t *buf) override;
 
   bool redirectReloc(Relocation &rel);
+  // Add an entry holding sym+addend, creating one if it doesn't exist yet, and
+  // return its offset in this section.
+  uint64_t addEntry(Symbol &sym, int64_t addend = 0);
   uint64_t getEntryVA(const Relocation &rel) const;
 
 private:
   llvm::DenseMap<std::pair<Symbol *, RelExpr>, uint64_t> entries;
+  llvm::DenseMap<std::pair<Symbol *, int64_t>, uint64_t> addendEntries;
 };
 
 // .note.GNU-stack section.
