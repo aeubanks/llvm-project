@@ -85,13 +85,6 @@ void elf::reportRangeError(Ctx &ctx, uint8_t *loc, const Relocation &rel,
       diag << "; references '" << rel.sym << '\'';
     else if (auto *d = dyn_cast<Defined>(rel.sym))
       diag << "; references section '" << d->section->name << "'";
-
-    if (ctx.arg.emachine == EM_X86_64 && rel.type == R_X86_64_PC32 &&
-        rel.sym->getOutputSection() &&
-        (rel.sym->getOutputSection()->flags & SHF_X86_64_LARGE)) {
-      diag << "; R_X86_64_PC32 should not reference a section marked "
-              "SHF_X86_64_LARGE";
-    }
   }
   if (!errPlace.srcLoc.empty())
     diag << "\n>>> referenced by " << errPlace.srcLoc;
